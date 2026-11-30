@@ -1,0 +1,35 @@
+# hirsel.lock: written by hirsel; do not edit.
+version = 2
+
+[[package]]
+id = "hirsel.ai/checkbox@1"
+version = "1.0.0"
+source = "member:."
+edges = ["hirsel.ai/checkbox_rules@1", "hirsel.ai/wasm_numbers@1", "runner@1", "std@1", "store@1"]
+
+[[package]]
+id = "hirsel.ai/checkbox_rules@1"
+version = "1.0.0"
+source = "member:rules"
+edges = []
+
+[[package]]
+id = "hirsel.ai/wasm_numbers@1"
+version = "1.0.0"
+source = "member:numbers"
+edges = ["std@1"]
+
+[[package]]
+id = "runner@1"
+source = "toolchain"
+edges = ["std@1", "store@1"]
+
+[[package]]
+id = "std@1"
+source = "toolchain"
+edges = []
+
+[[package]]
+id = "store@1"
+source = "toolchain"
+edges = ["std@1"]

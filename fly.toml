@@ -1,0 +1,31 @@
+app = "hirsel-checkboxes"
+primary_region = "fra"
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+
+[http_service]
+internal_port = 8080
+force_https = true
+auto_stop_machines = "off"
+auto_start_machines = true
+min_machines_running = 1
+
+[http_service.concurrency]
+type = "connections"
+soft_limit = 400
+hard_limit = 500
+
+[[http_service.checks]]
+method = "GET"
+path = "/"
+interval = "15s"
+timeout = "5s"
+grace_period = "30s"
+
+[[mounts]]
+source = "checkbox_store"
+destination = "/app/data"
+
+[[vm]]
+size = "shared-cpu-2x"
+memory = "2gb"

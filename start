@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if ! mountpoint -q /app/data; then
+    echo "The checkbox Store requires a volume mounted at /app/data." >&2
+    exit 1
+fi
+chown nobody:nogroup /app/data
+exec setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
+    /usr/local/bin/checkbox --listen 0.0.0.0:8080
