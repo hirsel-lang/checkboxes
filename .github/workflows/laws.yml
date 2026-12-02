@@ -24,18 +24,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/hirsel
-          key: hirsel-${{ runner.os }}-${{ hashFiles('HIRSEL-PIN') }}
+          key: hirsel-with-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('HIRSEL-PIN', 'ci/install-hirsel.sh') }}
       - name: Install the pinned Hirsel toolchain
-        run: |
-          if [[ -x "$RUNNER_TEMP/hirsel/hirsel" ]]; then
-            printf '%s\n' "$RUNNER_TEMP/hirsel" >> "$GITHUB_PATH"
-          else
-            bash ci/install-hirsel.sh
-          fi
+        run: bash ci/install-hirsel.sh
       - name: Format, check, test, SDK, and build
         run: |
           hirsel fmt --check .
           hirsel check . --locked
-          hirsel test . --locked --test-timeout 300
+          hirsel test . --locked --backend cranelift,llvm --rerun --test-timeout 300 -j 2
           hirsel sdk ts . --locked --output web/sdk/board
           hirsel build . --locked -o "$RUNNER_TEMP/checkbox"
