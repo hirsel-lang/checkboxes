@@ -3,6 +3,7 @@ pkg_v1.Workspace(
     root_package: Some(Package(
         name: "hirsel.ai/checkbox",
         version: "1.0.0",
+        min_hirsel: "0.4.4",
         charge: ChargeV1,
         sources: [("main.hirsel", "main")],
         dependencies: [
@@ -14,18 +15,28 @@ pkg_v1.Workspace(
             ("store", Toolchain(package: "store", major: 1, authority: [])),
             ("runner", Toolchain(package: "runner", major: 1, authority: [])),
         ],
+        tests: Some(Tests(
+            sources: [
+                ("tests/credentials.hirsel", "main"),
+                ("tests/board.hirsel", "main"),
+            ],
+            root_limit: Some(268435456),
+            grants: [Dir("."), Clock, Random, Telemetry, Tasks],
+            runs: [],
+        )),
         build: Some(Build(root_limit: Some(3221225472))),
         place: Some(Place(n_place: Some(1048576))),
         program: Some(Program(
             exports: Some([("replay", Export(role: Replay, function: "replay"))]),
             grants: Some([
                 Dir("data"),
-                Dir("web"),
+                ReadOnlyDir("web"),
                 Clock,
                 Random,
                 Tasks,
                 Process,
                 Stderr,
+                Telemetry,
                 Net(Listen(cidr: "127.0.0.1/32", first_port: 0, last_port: 65535)),
                 Net(Listen(cidr: "0.0.0.0/0", first_port: 8080, last_port: 8080)),
             ]),

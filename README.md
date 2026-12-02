@@ -9,20 +9,30 @@ to move anywhere on the board.
 
 Use an installed Hirsel toolchain built from the revision in `HIRSEL-PIN`.
 Its archives supply `std@1`, `store@1` and `runner@1`. The workspace includes
-the checkbox rules and decimal parsing packages.
+the checkbox rules (`rules/`) and decimal parsing (`numbers/`) packages.
 
 ```sh
-hirsel sdk ts . --locked --output web/sdk
-hirsel run . --locked
+hirsel sdk ts . --locked --output web/sdk/board
+hirsel run . --locked -- --origin http://127.0.0.1:7700
 ```
 
-Open `http://127.0.0.1:7700/`. The program serves `web/` through its directory
-grant and keeps its Store in `data/`. Regenerate `web/sdk` when the program's
-exported types or entries change.
+Open `http://127.0.0.1:7700/`. The single native Hirsel executable serves `web/`
+and the generated `/sdk/` modules through Runner's built-in static asset serving
+(`ReadOnlyDir("web")` with `sdk: true`, no Node/npm runtime required) and keeps
+its durable Store in `data/`. Regenerate `web/sdk/board` whenever `main.hirsel`
+changes its exported surface.
+
+## Check and test
+
+```sh
+hirsel check . --locked
+hirsel test . --locked --test-timeout 300
+```
 
 The `main.toggle` argument uses the same checked `Bit` type as the local
-compute SDK. Its wire value is a u32. `main.parse_decimal` and the local
-compute SDK share the unsigned decimal parser. To generate the local
+compute SDK (`hirsel.ai/checkbox_rules@1/rules/Bit`). Its wire value is a `u32`.
+`main.parse_decimal` and the local compute SDK share the unsigned decimal parser
+(`hirsel.ai/wasm_numbers@1/numbers/parse_decimal`). To generate the local
 validator bindings and WebAssembly module:
 
 ```sh
@@ -47,7 +57,7 @@ One Machine in Frankfurt owns the board. Fly terminates TLS and forwards HTTP
 and WebSocket connections to the native checkbox executable on port 8080.
 Keep one encrypted `checkbox_store` volume attached at `/app/data` across
 restarts and releases. The executable reopens the Store for the active release
-identity. A release that changes that identity needs a [Runner activation](https://github.com/hirsel-lang/hirsel/blob/d20d0821ddd3c749361a747cdae24ce33b983ef3/core/programs/runner/RUNNER-SPEC.md).
+identity. A release that changes that identity needs a [Runner activation](https://github.com/hirsel-lang/hirsel/blob/1827038d7c83038a4d8fb3879efccf4d62fb4b79/core/programs/runner/RUNNER-SPEC.md).
 
 For a new installation, create the app in the personal organization and an
 encrypted 1 GB volume named `checkbox_store` in `fra`. Allocate public IPv4

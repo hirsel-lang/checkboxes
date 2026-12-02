@@ -6,9 +6,10 @@ WORKDIR /src
 COPY hirsel.hcfg hirsel.lock main.hirsel ./
 COPY rules rules
 COPY numbers numbers
+COPY tests tests
 COPY data data
 COPY web web
-RUN hirsel sdk ts . --locked --output web/sdk && hirsel build . --locked -o /tmp/checkbox
+RUN hirsel sdk ts . --locked --output web/sdk/board && hirsel build . --locked -o /tmp/checkbox
 
 FROM ubuntu:24.04
 WORKDIR /app

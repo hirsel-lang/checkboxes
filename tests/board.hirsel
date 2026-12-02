@@ -1,0 +1,137 @@
+@test
+fn bit_addressing_and_bounds() -> Result[(), ()] {
+    if !bit_law() {
+        fail("bit_law failed")
+    }
+    let Ok(first) = rules.rules.validate_bit(rules.rules.BitInput(index: 0u32)) else {
+        fail("bit 0 should be accepted")
+    }
+    if rules.rules.bit_wire(first) != 0u32 {
+        fail("bit 0 wire value mismatch")
+    }
+    let Ok(last) = rules.rules.validate_bit(rules.rules.BitInput(index: 999999u32)) else {
+        fail("bit 999999 should be accepted")
+    }
+    if rules.rules.bit_wire(last) != 999999u32 {
+        fail("bit 999999 wire value mismatch")
+    }
+    let Error(OutOfRange) = rules.rules.validate_bit(rules.rules.BitInput(index: 1000000u32)) else {
+        fail("bit 1000000 must be refused")
+    }
+    let Error(OutOfRange) = rules.rules.validate_bit(rules.rules.BitInput(
+        index: 4294967295u32)) else {
+        fail("u32 max bit must be refused")
+    }
+    Ok(())
+}
+
+@test
+fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result[(), ()] waits {
+    let options = store.writer_opening(Memory, 16777216u64, store.default_settings())
+    let mut db = result.unwrap(store.memory(c, random, options))
+    let mut d = result.unwrap(store.declare(db, Migrate))
+    let h = result.unwrap(schema(mut d))
+    let _ = result.unwrap(store.seal(mut db, take d))
+    // Set four boundary bits across three distinct chunks (0, 1, 1953).
+    let set_all: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
+        store.copy_env(clone(h)), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        let a = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(0u32)))
+        let b = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32)))
+        let d1 = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(512u32)))
+        let e = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(999999u32)))
+        Ok(a && b && d1 && e)
+    }))
+    let Committed(set_ok) = set_all else {
+        fail("initial toggles did not commit")
+    }
+    if !set_ok.value {
+        fail("initial toggles must return checked=true")
+    }
+    // Verify independent chunk storage and exact byte masks in a subsequent transaction.
+    let verified: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
+        store.copy_env(clone(h)), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
+            return Ok(false)
+        }
+        let Some(c1) = store.fetch(tx, env.chunks, 1u32)? else {
+            return Ok(false)
+        }
+        let Some(c_last) = store.fetch(tx, env.chunks, 1953u32)? else {
+            return Ok(false)
+        }
+        let None = store.fetch(tx, env.chunks, 2u32)? else {
+            return Ok(false)
+        }
+        Ok(list.len(c0) == 64u64 && c0[0u64] == 1u8 && c0[63u64] == 128u8 && c1[0u64] == 1u8 &&
+            c_last[7u64] == 128u8)
+    }))
+    let Committed(read_ok) = verified else {
+        fail("verification transaction did not commit")
+    }
+    if !read_ok.value {
+        fail("stored chunk bitmaps did not match expected masks")
+    }
+    // Toggling bit 511 again clears only bit 511 while leaving bit 0 intact.
+    let cleared: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
+        store.copy_env(clone(h)), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        Ok(toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32))))
+    }))
+    let Committed(clear_ok) = cleared else {
+        fail("clear toggle did not commit")
+    }
+    if clear_ok.value {
+        fail("second toggle of bit 511 must return checked=false")
+    }
+    let after: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
+        store.copy_env(h), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
+            return Ok(false)
+        }
+        Ok(c0[0u64] == 1u8 && c0[63u64] == 0u8)
+    }))
+    let Committed(after_ok) = after else {
+        fail("post-clear read did not commit")
+    }
+    if !after_ok.value {
+        fail("clearing bit 511 affected neighbouring bits")
+    }
+    result.unwrap(store.close(take db))
+    Ok(())
+}
+
+@test
+fn parse_decimal_cases() -> Result[(), ()] {
+    let Ok(Ok(max_v)) = parse_decimal(string.from("18446744073709551615")) else {
+        fail("u64 max should parse")
+    }
+    if max_v != 18446744073709551615u64 {
+        fail("u64 max value mismatch")
+    }
+    let Ok(Error(OutOfRange)) = parse_decimal(string.from("18446744073709551616")) else {
+        fail("u64 overflow must return OutOfRange")
+    }
+    let Ok(Error(Empty)) = parse_decimal(string.from("")) else {
+        fail("empty string must return Empty")
+    }
+    let Ok(Error(Invalid(pos))) = parse_decimal(string.from("12x")) else {
+        fail("non-digit must return Invalid")
+    }
+    if pos != 2u64 {
+        fail("Invalid offset mismatch")
+    }
+    Ok(())
+}
+
+@test
+fn invalid_credential_lengths_refused() -> Result[(), ()] {
+    let Error(Rejected) = checkbox_caller((), b"") else {
+        fail("empty credential must be rejected")
+    }
+    let Error(Rejected) = checkbox_caller((), b"too-short-15byt") else {
+        fail("15-byte credential must be rejected")
+    }
+    let Error(Rejected) = checkbox_caller((), b"too-long-17-bytes") else {
+        fail("17-byte credential must be rejected")
+    }
+    Ok(())
+}

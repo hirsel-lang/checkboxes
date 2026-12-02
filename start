@@ -6,4 +6,5 @@ if ! mountpoint -q /app/data; then
 fi
 chown nobody:nogroup /app/data
 exec setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
-    /usr/local/bin/checkbox --listen 0.0.0.0:8080
+    /usr/local/bin/checkbox --listen 0.0.0.0:8080 \
+    --origin "${CHECKBOX_ORIGIN:-https://checkboxes.hirsel.ai}"
