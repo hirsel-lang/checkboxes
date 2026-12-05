@@ -1,9 +1,10 @@
 name: Laws
-
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '40 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,22 +16,9 @@ concurrency:
 
 jobs:
   laws:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/hirsel
-          key: hirsel-with-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('HIRSEL-PIN', 'ci/install-hirsel.sh') }}
-      - name: Install the pinned Hirsel toolchain
-        run: bash ci/install-hirsel.sh
-      - name: Format, check, test, SDK, and build
-        run: |
-          hirsel fmt --check .
-          hirsel check . --locked
-          hirsel test . --locked --backend cranelift,llvm --rerun --test-timeout 300 -j 2
-          hirsel sdk ts . --locked --output web/sdk/board
-          hirsel build . --locked -o "$RUNNER_TEMP/checkbox"
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@c80739d56db14466115377517ea348059ed8fb93
+    with:
+      add-paths: ''
+      checks: |
+        hirsel sdk ts . --locked --output web/sdk/board
+        hirsel build . --locked -o "$RUNNER_TEMP/checkbox"
