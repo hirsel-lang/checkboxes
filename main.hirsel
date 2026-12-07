@@ -129,7 +129,7 @@ fn settings(a: Args) -> Result[Settings, Exit] {
             let Some((address, port_text)) = std.string.split_once(value, ":") else {
                 return Error(invalid)
             }
-            let Some(ip) = std.ingress_policy.parse_ip(address) else {
+            let Some(ip) = runner.ingress_policy.parse_ip(address) else {
                 return Error(invalid)
             }
             let Ok(port) = (int.parse(port_text) : Result[u16, ParseError]) else {
@@ -137,7 +137,7 @@ fn settings(a: Args) -> Result[Settings, Exit] {
             }
             listen = Addr(ip: ip, port: port)
         } else if name == "--ingress" {
-            let Some(prefix) = std.ingress_policy.parse_prefix(value) else {
+            let Some(prefix) = std.net.parse_prefix(value) else {
                 return Error(invalid)
             }
             list.push(mut proxies, prefix)
@@ -185,9 +185,10 @@ fn checkbox_bind_mint(_seed: (), _handles: Handles, _input: ()) -> Result[(), Ca
 
 // What an install and serving share. The serving arguments come in `serving`.
 fn config(n: Net, directory: Dir, web: Dir, c: Clock, random: Random, tasks: Tasks,
-    take selection: runner.Selection, trace_sink: Telemetry) -> runner.PlaceSetup[(), Handles] {
+    take selection: runner.Selection, trace_sink: Telemetry) -> runner.PlaceSetup[(), Handles, ()] {
     let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
-    session.site = Some(std.wsock.Site(dir: web, find: asset, sdk: true))
+    session.site = Some(runner.SiteMount(dir: web, path: "web", sdk: true,
+        lookup: FixedLookup(asset)))
     runner.PlaceSetup(startup: None, backing: runner.disk_backing(directory),
         sizes: store.default_settings(), selection: take selection, place: code.describe(place),
         n_place: N_PLACE, schema: code.describe(schema), session: session,
@@ -197,8 +198,8 @@ fn config(n: Net, directory: Dir, web: Dir, c: Clock, random: Random, tasks: Tas
         grace_ms: STOP_GRACE_MS), triggers: None, idle: None, http: None, members: None)
 }
 
-fn serving(take setup: runner.PlaceSetup[(), Handles], a: Args) -> Result[runner.PlaceConfig[(),
-    Handles, ()], Exit] {
+fn serving(take setup: runner.PlaceSetup[(), Handles, ()], a: Args) -> Result[runner.PlaceConfig[(),
+    Handles, (), ()], Exit] {
     let mut p = take setup
     let Settings(listen: listen, proxies: take proxies, origin: take origin) = settings(a)?
     p.listen = Network(listen)
@@ -214,11 +215,11 @@ pub fn main(n: Net, directory: Dir, web: Dir, c: Clock, random: Random, tasks: T
     process: Process, errors: Stderr, trace_sink: Telemetry) -> Result[(), Exit] waits {
     runner.launch_server(a, c, code.describe(place), code.describe(schema), scoped fn() -> Result[
         (), Exit] waits {
-        let configure = scoped fn() -> Result[runner.PlaceSetup[(), Handles], runner.MainError] {
+        let configure = scoped fn() -> Result[runner.PlaceSetup[(), Handles, ()], runner.MainError] {
             Ok(config(n, directory, web, c, random, tasks, runner.launch_selection(a) ?=> Usage,
                 trace_sink))
         }
-        let serve = scoped fn(take configured: runner.PlaceSetup[(), Handles], take stop: Receiver[
+        let serve = scoped fn(take configured: runner.PlaceSetup[(), Handles, ()], take stop: Receiver[
             ()]) -> Result[runner.Ended, runner.MainError] waits {
             let mut p = take configured
             if let Some(take candidate) = runner.launch_prepare_args(a) ?=> Usage {
