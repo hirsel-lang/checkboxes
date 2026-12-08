@@ -18,8 +18,9 @@ fn bit_addressing_and_bounds() -> Result[(), ()] {
     let Error(OutOfRange) = rules.rules.validate_bit(rules.rules.BitInput(index: 1000000u32)) else {
         fail("bit 1000000 must be refused")
     }
-    let Error(OutOfRange) = rules.rules.validate_bit(rules.rules.BitInput(
-        index: 4294967295u32)) else {
+    let Error(
+        OutOfRange,
+    ) = rules.rules.validate_bit(rules.rules.BitInput(index: 4294967295u32)) else {
         fail("u32 max bit must be refused")
     }
     Ok(())
@@ -33,14 +34,22 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
     let h = result.unwrap(schema(mut d))
     let _ = result.unwrap(store.seal(mut db, take d))
     // Set four boundary bits across three distinct chunks (0, 1, 1953).
-    let set_all: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
-        store.copy_env(clone(h)), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
-        let a = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(0u32)))
-        let b = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32)))
-        let d1 = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(512u32)))
-        let e = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(999999u32)))
-        Ok(a && b && d1 && e)
-    }))
+    let set_all: store.Outcome[
+        bool,
+        store.Error,
+    ] = result
+        .unwrap(store.run(
+        mut db,
+        None,
+        store.copy_env(clone(h)),
+        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+            let a = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(0u32)))
+            let b = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32)))
+            let d1 = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(512u32)))
+            let e = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(999999u32)))
+            Ok(a && b && d1 && e)
+        },
+    ))
     let Committed(set_ok) = set_all else {
         fail("initial toggles did not commit")
     }
@@ -48,23 +57,36 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
         fail("initial toggles must return checked=true")
     }
     // Verify independent chunk storage and exact byte masks in a subsequent transaction.
-    let verified: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
-        store.copy_env(clone(h)), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
-        let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
-            return Ok(false)
-        }
-        let Some(c1) = store.fetch(tx, env.chunks, 1u32)? else {
-            return Ok(false)
-        }
-        let Some(c_last) = store.fetch(tx, env.chunks, 1953u32)? else {
-            return Ok(false)
-        }
-        let None = store.fetch(tx, env.chunks, 2u32)? else {
-            return Ok(false)
-        }
-        Ok(list.len(c0) == 64u64 && c0[0u64] == 1u8 && c0[63u64] == 128u8 && c1[0u64] == 1u8 &&
-            c_last[7u64] == 128u8)
-    }))
+    let verified: store.Outcome[
+        bool,
+        store.Error,
+    ] = result
+        .unwrap(store.run(
+        mut db,
+        None,
+        store.copy_env(clone(h)),
+        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+            let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
+                return Ok(false)
+            }
+            let Some(c1) = store.fetch(tx, env.chunks, 1u32)? else {
+                return Ok(false)
+            }
+            let Some(c_last) = store.fetch(tx, env.chunks, 1953u32)? else {
+                return Ok(false)
+            }
+            let None = store.fetch(tx, env.chunks, 2u32)? else {
+                return Ok(false)
+            }
+            Ok(
+                list.len(c0) == 64u64
+                    && c0[0u64] == 1u8
+                    && c0[63u64] == 128u8
+                    && c1[0u64] == 1u8
+                    && c_last[7u64] == 128u8,
+            )
+        },
+    ))
     let Committed(read_ok) = verified else {
         fail("verification transaction did not commit")
     }
@@ -72,23 +94,39 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
         fail("stored chunk bitmaps did not match expected masks")
     }
     // Toggling bit 511 again clears only bit 511 while leaving bit 0 intact.
-    let cleared: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
-        store.copy_env(clone(h)), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
-        Ok(toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32))))
-    }))
+    let cleared: store.Outcome[
+        bool,
+        store.Error,
+    ] = result
+        .unwrap(store.run(
+        mut db,
+        None,
+        store.copy_env(clone(h)),
+        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+            Ok(toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32))))
+        },
+    ))
     let Committed(clear_ok) = cleared else {
         fail("clear toggle did not commit")
     }
     if clear_ok.value {
         fail("second toggle of bit 511 must return checked=false")
     }
-    let after: store.Outcome[bool, store.Error] = result.unwrap(store.run(mut db, None,
-        store.copy_env(h), fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
-        let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
-            return Ok(false)
-        }
-        Ok(c0[0u64] == 1u8 && c0[63u64] == 0u8)
-    }))
+    let after: store.Outcome[
+        bool,
+        store.Error,
+    ] = result
+        .unwrap(store.run(
+        mut db,
+        None,
+        store.copy_env(h),
+        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+            let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
+                return Ok(false)
+            }
+            Ok(c0[0u64] == 1u8 && c0[63u64] == 0u8)
+        },
+    ))
     let Committed(after_ok) = after else {
         fail("post-clear read did not commit")
     }

@@ -3,10 +3,25 @@ pkg_v1.Workspace(
     root_package: Some(Package(
         name: "hirsel.ai/checkbox",
         version: "1.0.0",
-        min_hirsel: "0.4.4",
+        min_hirsel: "0.4.5",
         charge: ChargeV1,
         sources: [("main.hirsel", "main")],
         dependencies: [
+            (
+                "assets",
+                Published(
+                    package: "hirsel.ai/assets",
+                    major: 1,
+                    root: "sha256:cb6f312e2d1ffaefb419324127476341d75efd70ac179eb285b44f50313e8d3a",
+                    locator: Git(
+                        url: "https://github.com/hirsel-lang/assets",
+                        rev: "ebd21ed028b96f62a4a738f1d2c220feb329d722",
+                        reference: None,
+                        dir: None,
+                    ),
+                    authority: [Dir, Stderr],
+                ),
+            ),
             ("rules", Path(package: "hirsel.ai/checkbox_rules", major: 1, path: "rules",
                 authority: [])),
             ("numbers", Path(package: "hirsel.ai/wasm_numbers", major: 1, path: "numbers",

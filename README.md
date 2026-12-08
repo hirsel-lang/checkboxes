@@ -17,8 +17,8 @@ hirsel run . --locked -- --origin http://127.0.0.1:7700
 ```
 
 Open `http://127.0.0.1:7700/`. The single native Hirsel executable serves `web/`
-and the generated `/sdk/` modules through Runner's built-in static asset serving
-(`ReadOnlyDir("web")` with `sdk: true`, no Node/npm runtime required) and keeps
+and the generated `/sdk/` modules through the Place's `hirsel.ai/assets@1`
+HTTP responder (`ReadOnlyDir("web")`, no Node/npm runtime required) and keeps
 its durable Store in `data/`. Regenerate `web/sdk/board` whenever `main.hirsel`
 changes its exported surface.
 
