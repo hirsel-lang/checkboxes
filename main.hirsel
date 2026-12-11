@@ -7,8 +7,7 @@ type Handles: shareable + send {
 type Registry = runner.Registry[(), Handles]
 
 fn schema(mut d: store.Declare) -> Result[Handles, store.Error] {
-    let codec: std.codec.Codec[Bytes] = std.codec.of()
-    let table = store.declare_table(mut d, "chunks", std.codec.key_u32(), codec)?
+    let table: store.TableDecl[u32, Bytes] = store.declare_table(mut d, "chunks")?
     let chunks = store.finish(mut d, take table)?
     Ok(Handles(chunks: chunks))
 }
