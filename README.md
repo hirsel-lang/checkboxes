@@ -19,7 +19,7 @@ hirsel run . --locked -- --origin http://127.0.0.1:7700
 Open `http://127.0.0.1:7700/`. The single native Hirsel executable serves `web/`
 and the generated `/sdk/` modules through the Place's `hirsel.ai/assets@1`
 HTTP responder (`ReadOnlyDir("web")`, no Node/npm runtime required) and keeps
-its durable Store in `data/`. Regenerate `web/sdk/board` whenever `main.hirsel`
+its durable Store in `data/`. Regenerate `web/sdk/board` whenever `checkbox.hirsel`
 changes its exported surface.
 
 ## Check and test
@@ -29,9 +29,9 @@ hirsel check . --locked
 hirsel test . --locked --test-timeout 300
 ```
 
-The `main.toggle` argument uses the same checked `Bit` type as the local
+The `checkbox.toggle` argument uses the same checked `Bit` type as the local
 compute SDK (`hirsel.ai/checkbox_rules@1/rules/Bit`). Its wire value is a `u32`.
-`main.parse_decimal` and the local compute SDK share the unsigned decimal parser
+`checkbox.parse_decimal` and the local compute SDK share the unsigned decimal parser
 (`hirsel.ai/wasm_numbers@1/numbers/parse_decimal`). To generate the local
 validator bindings and WebAssembly module:
 

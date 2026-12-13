@@ -5,7 +5,7 @@ pkg_v1.Workspace(
         version: "1.0.0",
         min_hirsel: "0.6.0",
         charge: ChargeV1,
-        sources: [("main.hirsel", "main")],
+        sources: [("checkbox.hirsel", "checkbox")],
         dependencies: [
             (
                 "assets",
@@ -27,8 +27,8 @@ pkg_v1.Workspace(
         ],
         tests: Some(Tests(
             sources: [
-                ("tests/credentials.hirsel", "main"),
-                ("tests/board.hirsel", "main"),
+                ("tests/credentials.hirsel", "checkbox"),
+                ("tests/board.hirsel", "checkbox"),
             ],
             root_limit: Some(268435456),
             grants: [Dir("."), Clock, Random, Telemetry, Tasks],
@@ -53,7 +53,7 @@ pkg_v1.Workspace(
                     Telemetry,
                 ],
             )),
-            exports: Some([("replay", Export(role: Replay, function: "replay"))]),
+            exports: Some([("replay", Export(role: Replay, module: Some("checkbox"), function: "replay"))]),
             grants: Some([
                 Dir("data"),
                 ReadOnlyDir("web"),
