@@ -42,7 +42,7 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
         mut db,
         None,
         store.copy_env(clone(h)),
-        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        fn(mut tx: store.Tx, env: Tables) -> Result[bool, store.Error] {
             let a = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(0u32)))
             let b = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32)))
             let d1 = toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(512u32)))
@@ -65,7 +65,7 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
         mut db,
         None,
         store.copy_env(clone(h)),
-        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        fn(mut tx: store.Tx, env: Tables) -> Result[bool, store.Error] {
             let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
                 return Ok(false)
             }
@@ -102,7 +102,7 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
         mut db,
         None,
         store.copy_env(clone(h)),
-        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        fn(mut tx: store.Tx, env: Tables) -> Result[bool, store.Error] {
             Ok(toggle_bit(mut tx, env, result.unwrap(rules.rules.bit(511u32))))
         },
     ))
@@ -120,7 +120,7 @@ fn toggle_persists_across_store_transactions(c: Clock, random: Random) -> Result
         mut db,
         None,
         store.copy_env(h),
-        fn(mut tx: store.Tx, env: Handles) -> Result[bool, store.Error] {
+        fn(mut tx: store.Tx, env: Tables) -> Result[bool, store.Error] {
             let Some(c0) = store.fetch(tx, env.chunks, 0u32)? else {
                 return Ok(false)
             }

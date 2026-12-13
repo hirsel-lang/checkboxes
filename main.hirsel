@@ -1,15 +1,15 @@
-const N_PLACE: u64 = 1048576
+pub type Grant = ()
 
-type Handles: shareable + send {
+pub type Tables: shareable + send {
     chunks: store.Table[u32, Bytes]
 }
 
-type Registry = runner.Registry[(), Handles]
+type Registry = runner.Registry[Grant, Tables]
 
-fn schema(mut d: store.Declare) -> Result[Handles, store.Error] {
+pub fn schema(mut d: store.Declare) -> Result[Tables, store.Error] {
     let table: store.TableDecl[u32, Bytes] = store.declare_table(mut d, "chunks")?
     let chunks = store.finish(mut d, take table)?
-    Ok(Handles(chunks: chunks))
+    Ok(Tables(chunks: chunks))
 }
 
 fn chunk(i: rules.rules.Bit) -> u32 {
@@ -32,7 +32,7 @@ fn flip(mut data: Bytes, i: rules.rules.Bit) -> bool {
     data[index] & mask != 0u8
 }
 
-fn toggle_bit(mut tx: store.Tx, h: Handles, i: rules.rules.Bit) -> bool {
+fn toggle_bit(mut tx: store.Tx, h: Tables, i: rules.rules.Bit) -> bool {
     let key = chunk(i)
     let old = result.unwrap(store.fetch(tx, h.chunks, key))
     let mut data = match take old {
@@ -51,7 +51,7 @@ type Toggled: codec {
 
 fn toggle(
     mut tx: runner.EventTx,
-    h: Handles,
+    h: Tables,
     _author: runner.Caller,
     take i: rules.rules.Bit,
 ) -> Result[bool, Never] {
@@ -70,24 +70,24 @@ fn toggle(
     Ok(checked)
 }
 
-fn query_table(h: Handles) -> store.Table[u32, Bytes] {
+fn query_table(h: Tables) -> store.Table[u32, Bytes] {
     clone(h.chunks)
 }
 
-fn query_slots() -> Result[runner.Slots[Handles], runner.RegisterError] {
+fn query_slots() -> Result[runner.Slots[Tables], runner.RegisterError] {
     runner.table_slot("chunks", code.describe(query_table))
 }
 
 fn board(
     _tx: store.Tx,
-    h: Handles,
+    h: Tables,
     _caller: runner.Caller,
     take _topic: (),
 ) -> Result[runner.Access[()], Capacity] {
     Ok(Allow(runner.table_answer("chunks", h.chunks, Unbounded, Unbounded)?))
 }
 
-fn board_feed() -> runner.Feed[Handles, (), (), Toggled] {
+fn board_feed() -> runner.Feed[Tables, (), (), Toggled] {
     runner.feed(code.describe(board), std.codec.of())
 }
 
@@ -97,7 +97,7 @@ fn parse_decimal(
     Ok(numbers.numbers.parse_decimal(input))
 }
 
-fn place(mut registry: Registry) -> Result[(), runner.RegisterError] {
+pub fn register(mut registry: Registry) -> Result[(), runner.RegisterError] {
     runner.http_fallback(mut registry, respond_site)
     runner.transact_emitting_recovered(
         mut registry,
@@ -110,8 +110,16 @@ fn place(mut registry: Registry) -> Result[(), runner.RegisterError] {
     runner.compute(mut registry, code.describe(parse_decimal), 8192u64, 20000u64)
 }
 
-pub fn replay() -> runner.ReplayEntry[(), Handles] {
-    runner.replay_entry(code.describe(place), code.describe(schema), N_PLACE)
+pub fn policy() -> runner.StorePolicy {
+    runner.StorePolicy(
+        settings: store.default_settings(),
+        triggers: runner.triggers.empty_entries(),
+        allowance: 1048576u64,
+    )
+}
+
+pub fn replay() -> runner.ReplayEntry[Grant, Tables] {
+    runner.replay_entry(code.describe(register), code.describe(schema), policy().allowance)
 }
 
 fn respond_site(
@@ -223,7 +231,7 @@ fn checkbox_caller(
     )))
 }
 
-fn checkbox_bind_mint(_seed: (), _handles: Handles, _input: ()) -> Result[(), Capacity] {
+fn checkbox_bind_mint(_seed: (), _handles: Tables, _input: ()) -> Result[(), Capacity] {
     Ok(())
 }
 
@@ -238,15 +246,20 @@ fn config(
     take selection: runner.Selection,
     errors: Stderr,
     trace_sink: Telemetry,
-) -> runner.PlaceSetup[(), Handles, ()] {
+) -> runner.PlaceSetup[(), Tables, ()] {
+    let runner.StorePolicy(
+        settings: take settings,
+        triggers: take triggers,
+        allowance: allowance,
+    ) = policy()
     let session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
     runner.PlaceSetup(
         startup: None,
         backing: runner.disk_backing(directory),
-        sizes: store.default_settings(),
+        sizes: take settings,
         selection: take selection,
-        place: code.describe(place),
-        n_place: N_PLACE,
+        place: code.describe(register),
+        n_place: allowance,
         schema: code.describe(schema),
         session: session,
         max_sessions: runner.WIRE_OWNER_LIMIT,
@@ -259,7 +272,7 @@ fn config(
         random: random,
         telemetry: trace_sink,
         stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS),
-        trigger_entries: runner.triggers.empty_entries(),
+        trigger_entries: take triggers,
         idle: None,
         http: Some(runner.fallback_http(web, ".", None, errors)),
         members: None,
@@ -267,9 +280,9 @@ fn config(
 }
 
 fn serving(
-    take setup: runner.PlaceSetup[(), Handles, ()],
+    take setup: runner.PlaceSetup[(), Tables, ()],
     a: Args,
-) -> Result[runner.PlaceConfig[(), Handles, (), ()], runner.MainError] {
+) -> Result[runner.PlaceConfig[(), Tables, (), ()], runner.MainError] {
     let mut p = take setup
     let Settings(listen: listen, proxies: take proxies, origin: take origin) = settings(a) ?=> Usage
     p.listen = Network(listen)
@@ -307,11 +320,11 @@ pub fn main(
     runner.launch_server(
         a,
         c,
-        code.describe(place),
+        code.describe(register),
         code.describe(schema),
         scoped fn() -> Result[(), Exit] waits {
             let configure = scoped fn() -> Result[
-                runner.PlaceSetup[(), Handles, ()],
+                runner.PlaceSetup[(), Tables, ()],
                 runner.MainError,
             ] {
                 Ok(config(
@@ -327,7 +340,7 @@ pub fn main(
                 ))
             }
             let serve = scoped fn(
-                take configured: runner.PlaceSetup[(), Handles, ()],
+                take configured: runner.PlaceSetup[(), Tables, ()],
                 take stop: Receiver[()],
             ) -> Result[runner.Ended, runner.MainError] waits {
                 let mut p = take configured
@@ -411,7 +424,7 @@ pub fn shipping_benchmark(
     runner.launch_server(
         a,
         c,
-        code.describe(place),
+        code.describe(register),
         code.describe(schema),
         scoped fn() -> Result[(), Exit] waits {
             let app = BenchmarkBoard(
