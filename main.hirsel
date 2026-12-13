@@ -152,15 +152,15 @@ fn asset(path: Bytes) -> Option[assets.SiteAsset] {
     None
 }
 
+// What `configure` reads from the serving arguments: trusted proxy prefixes and the
+// browser origins a WebSocket may come from. `--listen` belongs to the local `main`.
 type Settings {
-    listen: Addr,
     proxies: List[std.net.Prefix],
     origin: std.http_origin.OriginPolicy,
 }
 
 fn settings(a: Args) -> Result[Settings, Exit] {
     let invalid = Exit(status: 2u8)
-    let mut listen = std.net.localhost(7700u16)
     let mut proxies: List[std.net.Prefix] = list.new()
     let mut origins: List[String] = list.new()
     let mut i = 0u64
@@ -173,25 +173,14 @@ fn settings(a: Args) -> Result[Settings, Exit] {
         let Some(value) = args.get(a, i + 1u64) else {
             return Error(invalid)
         }
-        if name == "--listen" {
-            let Some((address, port_text)) = std.string.split_once(value, ":") else {
-                return Error(invalid)
-            }
-            let Some(ip) = runner.ingress_policy.parse_ip(address) else {
-                return Error(invalid)
-            }
-            let Ok(port) = (int.parse(port_text) : Result[u16, ParseError]) else {
-                return Error(invalid)
-            }
-            listen = Addr(ip: ip, port: port)
-        } else if name == "--ingress" {
+        if name == "--ingress" {
             let Some(prefix) = std.net.parse_prefix(value) else {
                 return Error(invalid)
             }
             list.push(mut proxies, prefix)
         } else if name == "--origin" {
             list.push(mut origins, string.from(value))
-        } else {
+        } else if name != "--listen" {
             return Error(invalid)
         }
         i += 2u64
@@ -200,14 +189,43 @@ fn settings(a: Args) -> Result[Settings, Exit] {
         return Error(invalid)
     }
     let origin = std.http_origin.origin_policy(take origins, false) ?=> |_error| invalid
-    Ok(Settings(listen: listen, proxies: take proxies, origin: take origin))
+    Ok(Settings(proxies: take proxies, origin: take origin))
+}
+
+// The local `main`'s listener: `--listen <ip>:<port>`, by default localhost:7700.
+fn listen(a: Args) -> Result[Addr, Exit] {
+    let invalid = Exit(status: 2u8)
+    let mut address = std.net.localhost(7700u16)
+    let mut i = 0u64
+    while i < args.len(a) {
+        let name = option.unwrap(args.get(a, i))
+        if runner.is_selection_arg(name) {
+            i += 1u64
+            continue
+        }
+        let Some(value) = args.get(a, i + 1u64) else {
+            return Error(invalid)
+        }
+        if name == "--listen" {
+            let Some((ip_text, port_text)) = std.string.split_once(value, ":") else {
+                return Error(invalid)
+            }
+            let Some(ip) = runner.ingress_policy.parse_ip(ip_text) else {
+                return Error(invalid)
+            }
+            let Ok(port) = (int.parse(port_text) : Result[u16, ParseError]) else {
+                return Error(invalid)
+            }
+            address = Addr(ip: ip, port: port)
+        }
+        i += 2u64
+    }
+    Ok(address)
 }
 
 // A stop admits for no extra time, then gives admitted work and open sessions this long.
 const STOP_GRACE_MS: u64 = 5000u64
 
-// runner.operate owns the place from store open to store close; a SIGINT or SIGTERM sends
-// on `stop` (runner.serve_main), which drains and closes the store.
 // This domain and issuer keep existing Checkbox caller-scoped replies reachable.
 fn checkbox_caller(
     _seed: (),
@@ -235,16 +253,58 @@ fn checkbox_bind_mint(_seed: (), _handles: Tables, _input: ()) -> Result[(), Cap
     Ok(())
 }
 
-// What an install and serving share. The serving arguments come in `serving`.
-fn config(
+pub type Seed = ()
+
+pub type App = ()
+
+/// The Place's serving input: sessions bind through `checkbox_caller`, the page and its
+/// assets come from `web`, and `--ingress` / `--origin` name the trusted proxies and the
+/// browser origins. No triggers are declared, so there is no trigger author.
+pub fn configure(
+    net: Net,
+    web: Dir,
+    trace: Telemetry,
+    a: Args,
+    report: Stderr,
+) -> Result[runner.ServingConfig[Grant, Tables, Seed, App], Exit] {
+    let Settings(proxies: take proxies, origin: take origin) = settings(a)?
+    let bind = runner.Mint(
+        seed: (),
+        mint: checkbox_bind_mint,
+        mint_bytes: 4096u64,
+        mint_steps: runner.DEFAULT_STEPS,
+    )
+    let mut config: runner.ServingConfig[
+        Grant,
+        Tables,
+        Seed,
+        App,
+    ] = runner.authenticated(
+        net,
+        trace,
+        runner.wire(code.describe(checkbox_caller), 4096u64, 65536u64),
+        runner.Grants(attempt: None, call: None, claim: None, bind: Some(bind)),
+        None,
+    )?
+    let mut session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
+    session.socket = std.wsock.defaults(take origin)
+    runner.serve_session(mut config, take session)
+    runner.serve_max_sessions(mut config, runner.WIRE_OWNER_LIMIT)
+    runner.serve_proxies(mut config, take proxies)
+    runner.serve_publisher_bytes(mut config, Some(67108864u64))
+    runner.serve_stop(mut config, runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS))
+    runner.serve_http(mut config, runner.fallback_http(web, ".", None, report))
+    Ok(take config)
+}
+
+// The Store side a local prepare child opens: `prepare_place` still takes a PlaceSetup.
+fn prepare_setup(
     n: Net,
     directory: Dir,
-    web: Dir,
     c: Clock,
     random: Random,
     tasks: Tasks,
     take selection: runner.Selection,
-    errors: Stderr,
     trace_sink: Telemetry,
 ) -> runner.PlaceSetup[(), Tables, ()] {
     let runner.StorePolicy(
@@ -252,7 +312,6 @@ fn config(
         triggers: take triggers,
         allowance: allowance,
     ) = policy()
-    let session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
     runner.PlaceSetup(
         startup: None,
         backing: runner.disk_backing(directory),
@@ -261,7 +320,7 @@ fn config(
         place: code.describe(register),
         n_place: allowance,
         schema: code.describe(schema),
-        session: session,
+        session: runner.wire_defaults(65536u64, std.http_origin.native_origin()),
         max_sessions: runner.WIRE_OWNER_LIMIT,
         proxies: list.new(),
         publisher_bytes: Some(67108864u64),
@@ -274,37 +333,15 @@ fn config(
         stop: runner.Stop(lag_ms: 0u64, grace_ms: STOP_GRACE_MS),
         trigger_entries: take triggers,
         idle: None,
-        http: Some(runner.fallback_http(web, ".", None, errors)),
+        http: None,
         members: None,
     )
 }
 
-fn serving(
-    take setup: runner.PlaceSetup[(), Tables, ()],
-    a: Args,
-) -> Result[runner.PlaceConfig[(), Tables, (), ()], runner.MainError] {
-    let mut p = take setup
-    let Settings(listen: listen, proxies: take proxies, origin: take origin) = settings(a) ?=> Usage
-    p.listen = Network(listen)
-    p.proxies = take proxies
-    p.session.socket = std.wsock.defaults(take origin)
-    let bind = runner.Mint(
-        seed: (),
-        mint: checkbox_bind_mint,
-        mint_bytes: 4096u64,
-        mint_steps: runner.DEFAULT_STEPS,
-    )
-    Ok(
-        runner.place_config(
-            take p,
-            Some(runner.wire(code.describe(checkbox_caller), 4096u64, 65536u64)),
-            Some(runner.Grants(attempt: None, call: None, claim: None, bind: Some(bind))),
-            None,
-        )
-            ?=> Start,
-    )
-}
-
+// The local process entry until the hosted driver owns serving: the Store side from
+// `policy()` and the serving side from `configure` alone, on the `--listen` address.
+// runner.operate owns the place from store open to store close; a SIGINT or SIGTERM sends
+// on `stop` (runner.serve_main), which drains and closes the store.
 pub fn main(
     n: Net,
     directory: Dir,
@@ -323,56 +360,63 @@ pub fn main(
         code.describe(register),
         code.describe(schema),
         scoped fn() -> Result[(), Exit] waits {
-            let configure = scoped fn() -> Result[
-                runner.PlaceSetup[(), Tables, ()],
-                runner.MainError,
-            ] {
-                Ok(config(
-                    n,
-                    directory,
-                    web,
-                    c,
-                    random,
-                    tasks,
-                    runner.launch_selection(a) ?=> Usage,
-                    errors,
-                    trace_sink,
-                ))
-            }
-            let serve = scoped fn(
-                take configured: runner.PlaceSetup[(), Tables, ()],
-                take stop: Receiver[()],
-            ) -> Result[runner.Ended, runner.MainError] waits {
-                let mut p = take configured
-                if let Some(take candidate) = runner.launch_prepare_args(a) ?=> Usage {
-                    let runner.PrepareArgs(
-                        attempt: take attempt,
-                        digest: take digest,
-                        fates: take fates,
-                    ) = take candidate
-                    return Ok(
-                        runner.prepare_place(take p, take attempt, take digest, take fates, errors)
-                            ?=> Start,
-                    )
-                }
-                let served = serving(take p, a)?
-                let ended = runner.operate_report(
-                    take served,
-                    take stop,
-                    result.unwrap(runner.status_root()),
-                    None,
-                    errors,
-                )
-                    ?=> Start
-                Ok(ended)
-            }
             runner.serve_main(
                 process,
                 errors,
                 tasks,
                 scoped fn(take stop: Receiver[()]) -> Result[runner.Ended, runner.MainError] waits {
-                    let configured = configure()?
-                    serve(take configured, take stop)
+                    let selection = runner.launch_selection(a) ?=> Usage
+                    if let Some(take candidate) = runner.launch_prepare_args(a) ?=> Usage {
+                        let runner.PrepareArgs(
+                            attempt: take attempt,
+                            digest: take digest,
+                            fates: take fates,
+                        ) = take candidate
+                        let setup = prepare_setup(
+                            n,
+                            directory,
+                            c,
+                            random,
+                            tasks,
+                            take selection,
+                            trace_sink,
+                        )
+                        return Ok(
+                            runner.prepare_place(
+                                take setup,
+                                take attempt,
+                                take digest,
+                                take fates,
+                                errors,
+                            )
+                                ?=> Start,
+                        )
+                    }
+                    let address = listen(a) ?=> Usage
+                    let served = configure(n, web, trace_sink, a, errors) ?=> Usage
+                    let place = runner.serving_place_config(
+                        runner.disk_backing(directory),
+                        take selection,
+                        code.describe(register),
+                        code.describe(schema),
+                        policy(),
+                        Network(address),
+                        tasks,
+                        c,
+                        random,
+                        take served,
+                    )
+                        ?=> Start
+                    Ok(
+                        runner.operate_report(
+                            take place,
+                            take stop,
+                            result.unwrap(runner.status_root()),
+                            None,
+                            errors,
+                        )
+                            ?=> Start,
+                    )
                 },
             )
         },
