@@ -1,0 +1,12 @@
+// Uncompiled G-160 prep against provisional std/{app,http-app}.hirsel; awaiting Compiler candidate ref.
+pub fn compose() -> app.App {
+    let board = app.place("checkbox", ".")
+    let site = http.site("checkboxes.hirsel.ai", board)
+
+    app.new("checkbox", [
+        app.host(board),
+        http.publish(site),
+        app.place_assets(board, "web", "web"),
+        app.limits(board, 2147483648u64),
+    ])
+}
