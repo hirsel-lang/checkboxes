@@ -526,7 +526,8 @@ showFocus();
 
 const client = await Client.open({
   url: url.href, crashDurable: true, wants: want, kinds: kind, stubs: stub, identity, credential: async () => credential,
-  storage: new BrowserStorage(),
+  // Named per Store format: a pending toggle replayed against a different Store flips the box again.
+  storage: new BrowserStorage('checkbox-store-25'),
 });
 const showState = state => {
   if (state === 'Backoff' || state === 'Connecting') setStatus('wait', ready ? 'Reconnecting…' : 'Connecting…');

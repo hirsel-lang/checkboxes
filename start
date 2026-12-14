@@ -7,4 +7,5 @@ fi
 chown nobody:nogroup /app/data
 exec setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
     /usr/local/bin/checkbox --listen 0.0.0.0:8080 \
-    --origin "${CHECKBOX_ORIGIN:-https://checkboxes.hirsel.ai}"
+    --origin "${CHECKBOX_ORIGIN:-https://checkboxes.hirsel.ai}" \
+    ${CHECKBOX_ACTIVATION:+"--hirsel-activation=$CHECKBOX_ACTIVATION"}

@@ -48,16 +48,26 @@ Build `//:hirsel-toolchain-host` in a Hirsel checkout at `HIRSEL-PIN` using
 checkout and the resulting toolchain directory to the image build:
 
 ```sh
-sh build.sh /path/to/hirsel /path/to/hirsel-toolchain-host hirsel-checkboxes:local
+sh build.sh /path/to/hirsel /path/to/hirsel-toolchain-host hirsel-checkboxes:local [ARTIFACT_DIR]
 fly deploy --config fly.toml --image hirsel-checkboxes:local \
   --local-only --ha=false --no-public-ips --yes
 ```
+
+The image holds the release-optimized executable (`hirsel build --release`)
+and the prebuilt `web/` tree with its SDK. Nothing is built when the Machine
+starts. With `ARTIFACT_DIR`, `build.sh` also copies the image's `checkbox`
+executable and `web/` tree into that new directory, for hosts that run the
+executable outside a container.
 
 One Machine in Frankfurt owns the board. Fly terminates TLS and forwards HTTP
 and WebSocket connections to the native checkbox executable on port 8080.
 Keep one encrypted `checkbox_store` volume attached at `/app/data` across
 restarts and releases. The executable reopens the Store for the active release
 identity. A release that changes that identity needs a [Runner activation](https://github.com/hirsel-lang/hirsel/blob/1827038d7c83038a4d8fb3879efccf4d62fb4b79/core/programs/runner/RUNNER-SPEC.md).
+The first start on an empty `/app/data` creates the Store and must not name an
+activation. After that, set `CHECKBOX_ACTIVATION=1` on the Machine so every
+later start passes `--hirsel-activation=1` and an image for another release is
+refused instead of opening the board.
 
 For a new installation, create the app in the personal organization and an
 encrypted 1 GB volume named `checkbox_store` in `fra`. Allocate public IPv4
