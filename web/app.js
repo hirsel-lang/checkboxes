@@ -538,8 +538,8 @@ showState(client.state);
 client.observeState(showState);
 const api = bind(client);
 // A toggle shows flipped from the calling tick, and again after a reload, until its Fate.
-const source = api.subscribeDecoded.main.board(undefined);
-const adapter = signals(client, {previews: {'main.toggle': (i, projection, live) => {
+const source = api.subscribeDecoded.modules.main.entries.board(undefined);
+const adapter = signals(client, {previews: {'main/toggle': (i, projection, live) => {
   const board = live(source), key = i >> 9;
   const row = projection.get(board, 'chunks', key);
   const data = (row?.value.value ?? empty).slice();
@@ -568,7 +568,7 @@ function toggle(i) {
 
 async function send(i) {
   try {
-    const outcome = await api.call.main.toggle(i);
+    const outcome = await api.call.modules.main.entries.toggle(i);
     if (outcome.tag !== 'Returned' || outcome.value.tag !== 'Ok') {
       setNote(`Toggle failed (${outcome.value?.tag ?? outcome.tag}).`, 'bad');
     } else {

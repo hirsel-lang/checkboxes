@@ -7,7 +7,8 @@ type Handles: shareable + send {
 type Registry = runner.Registry[(), Handles]
 
 fn schema(mut d: store.Declare) -> Result[Handles, store.Error] {
-    let table: store.TableDecl[u32, Bytes] = store.declare_table(mut d, "chunks")?
+    let codec: std.codec.Codec[Bytes] = std.codec.of()
+    let table = store.declare_table_with(mut d, "chunks", std.codec.key_u32(), codec)?
     let chunks = store.finish(mut d, take table)?
     Ok(Handles(chunks: chunks))
 }
@@ -18,7 +19,7 @@ fn chunk(i: rules.rules.Bit) -> u32 {
 
 fn zero_chunk() -> Bytes {
     let mut data: Bytes = list.with_capacity(64u64)
-    for _ in 0u64 .. 64u64 {
+    for _ in 0 .. 64u64 {
         list.push(mut data, 0u8)
     }
     data
@@ -75,7 +76,7 @@ fn query_table(h: Handles) -> store.Table[u32, Bytes] {
 }
 
 fn query_slots() -> Result[runner.Slots[Handles], runner.RegisterError] {
-    runner.table_slot("chunks", code.describe(query_table))
+    runner.table_slot("chunks", query_table)
 }
 
 fn board(
@@ -88,7 +89,7 @@ fn board(
 }
 
 fn board_feed() -> runner.Feed[Handles, (), (), Toggled] {
-    runner.feed(code.describe(board), std.codec.of())
+    runner.feed(board, std.codec.of())
 }
 
 fn parse_decimal(
@@ -101,17 +102,17 @@ fn place(mut registry: Registry) -> Result[(), runner.RegisterError] {
     runner.http_fallback(mut registry, respond_site)
     runner.transact_emitting_recovered(
         mut registry,
-        code.describe(toggle),
+        toggle,
         runner.EventLimits(count: 1u32, byte_count: 4096u64),
         65536u64,
         runner.DEFAULT_STEPS,
     )?
     runner.event(mut registry, board_feed(), query_slots()?, 1048576u64, runner.DEFAULT_STEPS)?
-    runner.compute(mut registry, code.describe(parse_decimal), 8192u64, 20000u64)
+    runner.compute(mut registry, parse_decimal, 8192u64, 20000u64)
 }
 
 pub fn replay() -> runner.ReplayEntry[(), Handles] {
-    runner.replay_entry(code.describe(place), code.describe(schema), N_PLACE)
+    runner.replay_entry(place, schema, N_PLACE)
 }
 
 fn respond_site(
@@ -177,7 +178,7 @@ fn settings(a: Args) -> Result[Settings, Exit] {
             }
             listen = Addr(ip: ip, port: port)
         } else if name == "--ingress" {
-            let Some(prefix) = std.net.parse_prefix(value) else {
+            let Some(prefix) = std.net.parse_unmapped_prefix(value) else {
                 return Error(invalid)
             }
             list.push(mut proxies, prefix)
@@ -214,13 +215,32 @@ fn checkbox_caller(
     std.sha256.add(mut hash, supplied, 0u64, list.len(supplied))
     let digest = std.sha256.finish(hash)
     let mut subject: Bytes = list.with_capacity(16u64)
-    for i in 0u64 .. 16u64 {
+    for i in 0 .. 16u64 {
         list.push(mut subject, digest[i])
     }
     Ok(Named(runner.BoundCaller(
         caller: store.Caller(issuer: 2u8, subject: take subject),
         expires_at_ms: None,
     )))
+}
+
+fn checkbox_wire_caller(
+    seed: (),
+    supplied: Bytes,
+) -> Result[runner.BindAnswer[runner.BoundCaller], runner.BindRefusal] {
+    let length = list.len(supplied)
+    if (length != 23u64 && length != 39u64) || list.slice(supplied, 0u64, 7u64) != b"Bearer " {
+        return Error(Rejected)
+    }
+    let token = list.slice(supplied, 7u64, length)
+    if length == 23u64 {
+        return checkbox_caller(seed, token)
+    }
+    let mut raw: Bytes = list.with_capacity(16u64)
+    if !std.hex.decode(mut raw, token) {
+        return Error(Rejected)
+    }
+    checkbox_caller(seed, raw)
 }
 
 fn checkbox_bind_mint(_seed: (), _handles: Handles, _input: ()) -> Result[(), Capacity] {
@@ -284,7 +304,7 @@ fn serving(
     Ok(
         runner.place_config(
             take p,
-            Some(runner.wire(code.describe(checkbox_caller), 4096u64, 65536u64)),
+            Some(runner.wire(checkbox_wire_caller, 4096u64, 65536u64)),
             Some(runner.Grants(attempt: None, call: None, claim: None, bind: Some(bind))),
             None,
         )
@@ -307,8 +327,8 @@ pub fn main(
     runner.launch_server(
         a,
         c,
-        code.describe(place),
-        code.describe(schema),
+        place,
+        schema,
         scoped fn() -> Result[(), Exit] waits {
             let configure = scoped fn() -> Result[
                 runner.PlaceSetup[(), Handles, ()],
@@ -411,8 +431,8 @@ pub fn shipping_benchmark(
     runner.launch_server(
         a,
         c,
-        code.describe(place),
-        code.describe(schema),
+        place,
+        schema,
         scoped fn() -> Result[(), Exit] waits {
             let app = BenchmarkBoard(
                 net: n,
@@ -439,7 +459,7 @@ fn at_bit(raw: u32, expected_chunk: u32, expected_byte: u64, expected_mask: u8) 
     if chunk(i) != expected_chunk || !flip(mut data, i) {
         return false
     }
-    for offset in 0u64 .. 64u64 {
+    for offset in 0 .. 64u64 {
         let want = if offset == expected_byte {
             expected_mask
         } else {
