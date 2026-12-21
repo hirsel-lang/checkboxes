@@ -14,86 +14,17 @@ concurrency:
   group: laws-${{ github.ref }}
   cancel-in-progress: true
 
-# One job: build the Hirsel toolchain at HIRSEL-PIN, stamped with that commit, then
-# fetch, format-check, check and audit the workspace, build the executable and its SDK,
-# and run every law on each native backend, requiring each listed test to execute and pass.
 jobs:
   laws:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: checkboxes
-          persist-credentials: false
-      - name: Read HIRSEL-PIN
-        id: pin
-        run: printf 'commit=%s\n' "$(tr -d '[:space:]' < checkboxes/HIRSEL-PIN)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: hirsel-lang/hirsel
-          ref: ${{ steps.pin.outputs.commit }}
-          path: hirsel
-          persist-credentials: false
-      - name: Install host dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap lld python3-venv strace zstd
-      - name: Free the hosted runner disk
-        working-directory: hirsel
-        run: tools/toolchain-dist/free-runner-disk
-      - name: Build the Hirsel toolchain at HIRSEL-PIN
-        working-directory: hirsel
-        env:
-          PIN: ${{ steps.pin.outputs.commit }}
-        run: |
-          set -euo pipefail
-          rustup toolchain install --no-self-update
-          cargo fetch --locked
-          python3 tools/buck2/prepare.py --local
-          built=$(.buck2/bin/buck2 build -j 4 --show-full-json-output -c "hirsel.commit=$PIN" root//:hirsel-toolchain)
-          toolchain=$(jq -r '."root//:hirsel-toolchain"' <<< "$built")
-          stamp=$(jq -r .commit "$toolchain/hirsel-build.json")
-          if [[ "$stamp" != "$PIN" ]]; then
-            echo "::error::The toolchain is stamped $stamp; HIRSEL-PIN is $PIN."
-            exit 1
-          fi
-          .buck2/bin/buck2 kill
-          "$toolchain/hirsel" --version | sed -n '1p'
-          printf '%s\n' "$toolchain" >> "$GITHUB_PATH"
-      - name: Fetch, format-check, check and audit
-        working-directory: checkboxes
-        run: |
-          set -euo pipefail
-          hirsel fetch . --locked
-          hirsel fmt --check .
-          hirsel check . --frozen
-          hirsel audit . --locked
-      - name: Build the executable and its browser SDK
-        working-directory: checkboxes
-        run: |
-          set -euo pipefail
-          hirsel sdk ts . --locked --output web/sdk/board
-          hirsel build . --locked -o "$RUNNER_TEMP/checkbox"
-      - name: Run the laws on each backend and require every listed instance to execute
-        working-directory: checkboxes
-        run: |
-          set +e -uo pipefail
-          out="$RUNNER_TEMP/laws"
-          mkdir -p "$out"
-          status=0
-          for backend in cranelift llvm; do
-            echo "::group::hirsel test . ($backend)"
-            hirsel test . --locked --list --json > "$out/$backend.list.json"
-            list_status=$?
-            hirsel test . --locked --rerun --backend "$backend" \
-              --test-timeout 300 -j 2 --json > "$out/$backend.run.json"
-            run_status=$?
-            python3 -I .github/laws-verdict.py "$out/$backend.list.json" "$list_status" \
-              "$out/$backend.run.json" "$run_status" "$backend" . || status=1
-            echo "::endgroup::"
-          done
-          exit "$status"
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
+    with:
+      paths: .
+      tests: . --grant Dir --grant Clock --grant Random --grant Telemetry --grant Tasks
+      required: |-
+        hirsel.ai/checkbox@1/main/binding_recovers_saved_reply
+        hirsel.ai/checkbox@1/main/bit_addressing_and_bounds
+        hirsel.ai/checkbox@1/main/invalid_credential_lengths_refused
+        hirsel.ai/checkbox@1/main/parse_decimal_cases
+        hirsel.ai/checkbox@1/main/toggle_persists_across_store_transactions
+      floors: '{". --grant Dir --grant Clock --grant Random --grant Telemetry --grant Tasks": 5}'
+      checks: hirsel build . --frozen --package-store "$RUNNER_TEMP/hirsel-packages" -o checkbox

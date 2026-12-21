@@ -25,9 +25,13 @@ changes its exported surface.
 ## Check and test
 
 ```sh
-hirsel check . --locked
-hirsel test . --locked --test-timeout 300
+hirsel check . --frozen --package-store STORE
+hirsel test . --all --frozen --package-store STORE \
+  --grant Dir --grant Clock --grant Random --grant Telemetry --grant Tasks
 ```
+
+`STORE` is a package store that holds the locked `hirsel.ai/assets@1` revision; CI builds
+one with the shared `hirsel-package-store` action.
 
 The `main.toggle` argument uses the same checked `Bit` type as the local
 compute SDK (`hirsel.ai/checkbox_rules@1/rules/Bit`). Its wire value is a `u32`.

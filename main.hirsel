@@ -221,6 +221,7 @@ fn checkbox_caller(
     Ok(Named(runner.BoundCaller(
         caller: store.Caller(issuer: 2u8, subject: take subject),
         expires_at_ms: None,
+        origin: None,
     )))
 }
 
@@ -261,7 +262,6 @@ fn config(
 ) -> runner.PlaceSetup[(), Handles, ()] {
     let session = runner.wire_defaults(65536u64, std.http_origin.native_origin())
     runner.PlaceSetup(
-        startup: None,
         backing: runner.disk_backing(directory),
         sizes: store.default_settings(),
         selection: take selection,

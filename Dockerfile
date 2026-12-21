@@ -3,7 +3,7 @@ FROM ubuntu:24.04 AS build
 COPY --from=hirsel-toolchain / /opt/hirsel/
 ENV PATH="/opt/hirsel:${PATH}"
 WORKDIR /src
-COPY hirsel.hcfg hirsel.lock main.hirsel ./
+COPY hirsel.hdata hirsel.lock main.hirsel ./
 COPY rules rules
 COPY numbers numbers
 COPY tests tests
