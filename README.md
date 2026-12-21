@@ -46,14 +46,11 @@ hirsel sdk ts rules --locked --target wasm32-unknown-unknown \
 
 ## Deploy on Fly
 
-Build `//:hirsel-toolchain` in a Hirsel checkout at `HIRSEL-PIN`, stamped with
-that commit, then pass the resulting toolchain directory to the image build.
-`build.sh` refuses a toolchain whose `hirsel-build.json` names another commit.
+Pass the image build an installed Hirsel toolchain directory. `build.sh` refuses
+one whose `hirsel-build.json` names a commit other than `HIRSEL-PIN`.
 
 ```sh
-python3 tools/buck2/prepare.py
-.buck2/bin/buck2 build --show-output -c "hirsel.commit=$(cat /path/to/checkboxes/HIRSEL-PIN)" //:hirsel-toolchain
-sh /path/to/checkboxes/build.sh /path/to/hirsel-toolchain hirsel-checkboxes:local [ARTIFACT_DIR]
+sh build.sh /path/to/hirsel-toolchain hirsel-checkboxes:local [ARTIFACT_DIR]
 fly deploy --config fly.toml --image hirsel-checkboxes:local \
   --local-only --ha=false --no-public-ips --yes
 ```
