@@ -12,10 +12,10 @@ pkg_v1.Workspace(
                 Published(
                     package: "hirsel.ai/assets",
                     major: 1,
-                    root: "sha256:844174bf54b5c0edb08ccde78599998274f363284d40fc97365a99b168082ad9",
+                    root: "sha256:40b4949defc97de96b37b7506ba9ed9a5c06fb5da294089a4614be765ef6f89c",
                     locator: Git(
                         url: "https://github.com/hirsel-lang/assets",
-                        rev: "10c649fe7eddfec74f4d4982fb5583dddc4fe20f",
+                        rev: "28107ace56b69234a0c144a421a0e8beb38c6f8f",
                         reference: None,
                         dir: None,
                     ),
