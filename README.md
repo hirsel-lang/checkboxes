@@ -7,7 +7,7 @@ to move anywhere on the board.
 
 ## Run locally
 
-Use an installed Hirsel toolchain built from the revision in `HIRSEL-PIN`.
+Use an installed Hirsel toolchain on `PATH`.
 Its archives supply `std@1`, `store@1` and `runner@1`. The workspace includes
 the checkbox rules (`rules/`) and decimal parsing (`numbers/`) packages.
 
@@ -46,20 +46,19 @@ hirsel sdk ts rules --locked --target wasm32-unknown-unknown \
 
 ## Deploy on Fly
 
-Pass the image build an installed Hirsel toolchain directory. `build.sh` refuses
-one whose `hirsel-build.json` names a commit other than `HIRSEL-PIN`.
+Pass the image build an installed Hirsel toolchain directory:
 
 ```sh
-sh build.sh /path/to/hirsel-toolchain hirsel-checkboxes:local [ARTIFACT_DIR]
+docker build --platform linux/amd64 \
+  --build-context hirsel-toolchain=/path/to/hirsel-toolchain \
+  --tag hirsel-checkboxes:local .
 fly deploy --config fly.toml --image hirsel-checkboxes:local \
   --local-only --ha=false --no-public-ips --yes
 ```
 
 The image holds the release-optimized executable (`hirsel build --release`)
 and the prebuilt `web/` tree with its SDK. Nothing is built when the Machine
-starts. With `ARTIFACT_DIR`, `build.sh` also copies the image's `checkbox`
-executable and `web/` tree into that new directory, for hosts that run the
-executable outside a container.
+starts.
 
 One Machine in Frankfurt owns the board. Fly terminates TLS and forwards HTTP
 and WebSocket connections to the native checkbox executable on port 8080.
