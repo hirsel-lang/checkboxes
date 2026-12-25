@@ -29,4 +29,4 @@ jobs:
         hirsel.ai/checkbox@1/main/parse_decimal_cases
         hirsel.ai/checkbox@1/main/toggle_persists_across_store_transactions
       floors: '{". --grant Dir --grant Clock --grant Random --grant Telemetry --grant Tasks": 5}'
-      checks: hirsel build . --frozen --package-store "$RUNNER_TEMP/hirsel-packages" -o checkbox
+      checks: hirsel build . --frozen --package-store "$RUNNER_TEMP/hirsel-packages" --approve sha256:168dc90809f38b13c2290309966e83b52dabe759720b0854baaa32519b40cf11 -o checkbox
